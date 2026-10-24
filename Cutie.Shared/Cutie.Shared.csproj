@@ -49,6 +49,12 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="TrackMover.cs" />
     <Compile Include="NativeTrackMove.cs" />
+    <Compile Include="ApiCompatibility.cs" />
+    <Compile Include="TrackDuplicator.cs" />
+    <Compile Include="NativeImage.cs" />
+    <Compile Include="NativeTrackView.cs" />
+    <Compile Include="NativeTrackDuplicate.cs" />
+    <Compile Include="NativeDuplicateLocator.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Iced" Version="1.21.0" />

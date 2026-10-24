@@ -95,6 +95,14 @@ namespace Cutie.Tools
             });
         }
 
+        [McpServerTool, Description("Duplicate one flat track immediately after its source, preserving original track and event selection. Track groups and compositing nesting are not supported. Indices change after copying; call list_tracks again.")]
+        [ToolExecution(ToolKind.Edit)]
+        public object DuplicateTrack(int trackIndex)
+        {
+            return VegasToolSupport.Edit("Duplicate track", () =>
+                VegasToolSupport.DescribeTrack(Cutie.Shared.TrackDuplicator.Duplicate(VegasToolSupport.Project, trackIndex)));
+        }
+
         [McpServerTool, Description("Delete a track and its events by current zero-based index.")]
         [ToolExecution(ToolKind.Edit)]
         public object DeleteTrack(int trackIndex)

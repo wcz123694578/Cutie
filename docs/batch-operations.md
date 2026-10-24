@@ -2,6 +2,8 @@
 
 默认使用 **一个批次一个撤销记录**（`undoMode: "single"`），遇到错误停止（`onError: "stop"`）。单次工具接口继续可用。
 
+`duplicate_track` 与其他编辑工具一样参与批次撤销；当前支持范围见 [复制轨道说明](track-duplication.md)。
+
 ## 接口
 
 | 工具 | 用途 |

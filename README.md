@@ -12,3 +12,5 @@
 
 ## 开发调试
 将解决方案内的 `Cutie.Launcher` 设为启动项目，按 F5 配置并启动 VEGAS 调试。详见 [调试启动器说明](docs/debug-launcher.md)。
+
+轨道复制入口、通用 API 分流及撤销边界见 [复制轨道说明](docs/track-duplication.md)。

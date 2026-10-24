@@ -5,5 +5,16 @@
     <AssemblyName>Cutie.BatchTests</AssemblyName>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../Cutie/Cutie.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Cutie/Cutie.csproj" />
+    <ProjectReference Include="../../Cutie.Shared/Cutie.Shared.csproj" />
+    <Reference Include="ScriptPortal.Vegas">
+      <HintPath>$(VegasSdkDirectory)\ScriptPortal.Vegas.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="ScriptPortal.MediaSoftware.Skins">
+      <HintPath>$(VegasSdkDirectory)\ScriptPortal.MediaSoftware.Skins.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+  </ItemGroup>
 </Project>

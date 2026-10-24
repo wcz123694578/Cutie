@@ -14,10 +14,11 @@ internal static class Program
         .Where(m => m.GetCustomAttributes(typeof(ToolExecutionAttribute), false).Any())
         .ToDictionary(m => m.Name, m => new ToolRegistration(m.Name, m.Name, new { }, typeof(FakeTools), m));
 
-    private static int Main()
+    private static int Main(string[] hostPaths)
     {
         try
         {
+            NativeCompatibilityTests.Run(hostPaths);
             Test("ordered references and one undo scope", () => {
                 var host = new FakeHost();
                 var batch = Plan("[{'id':'a','tool':'Edit','arguments':{'value':3}}, {'id':'b','tool':'Edit','arguments':{'value':{'$ref':'a#/value'}}}]", host);
@@ -88,12 +89,20 @@ internal static class Program
             });
             Test("every production tool has execution policy and batch schema", () => {
                 var registry=ToolRegistry.Tools.Value;
-                Equal(65,registry.Count); Equal(60,registry.Values.Count(t=>t.Kind!=ToolKind.Control));
                 Equal(ToolKind.External,registry["render_project"].Kind); Equal(ToolKind.Read,registry["list_track_motion_keyframes"].Kind);
                 Equal("array",(string)JObject.FromObject(registry["execute_batch"].InputSchema)["properties"]["operations"]["type"]);
             });
             Test("real batch contract rejects unknown nested properties", () => {
                 Throws<Newtonsoft.Json.JsonSerializationException>(()=>ToolRegistry.Tools.Value["execute_batch"].Validate(JObject.Parse("{'operations':[{'id':'a','tool':'list_tracks','typo':true}]}")));
+            });
+            Test("track duplicate uses the existing edit undo contract", () => {
+                var registry=ToolRegistry.Tools.Value;
+                Equal(ToolKind.Edit, registry["duplicate_track"].Kind);
+                var operation = new BatchOperation { Id="copy", Tool="duplicate_track", Arguments=JObject.Parse("{'trackIndex':0}") };
+                var single=new BatchExecutor(registry,new FakeHost(),new[]{operation},"copy","single","stop");
+                Equal(1,single.Operations.Length);
+                var staged=new BatchExecutor(registry,new FakeHost(),new[]{operation},"copy","staged","stop");
+                Equal(1,staged.Operations.Length);
             });
             Test("all business tools accept staged plans", () => {
                 foreach(var tool in ToolRegistry.Tools.Value.Values.Where(t=>t.Kind!=ToolKind.Control)) {

@@ -1,0 +1,54 @@
+name: Package Cutie
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: [self-hosted, Windows, X64, vegas-sdk]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build and stage the extension
+        shell: pwsh
+        env:
+          VEGAS_SDK_DIRECTORY: ${{ vars.VEGAS_SDK_DIRECTORY }}
+        run: |
+          $sdk = $env:VEGAS_SDK_DIRECTORY
+          if (![IO.Path]::IsPathFullyQualified([string]$sdk)) {
+            throw 'Set the VEGAS_SDK_DIRECTORY repository variable to an absolute SDK directory.'
+          }
+          $sdk = (Get-Item -LiteralPath $sdk).FullName
+          foreach ($dll in 'ScriptPortal.Vegas.dll', 'ScriptPortal.MediaSoftware.Skins.dll') {
+            if (!(Test-Path -LiteralPath (Join-Path $sdk $dll) -PathType Leaf)) {
+              throw "Missing $dll in VEGAS_SDK_DIRECTORY."
+            }
+          }
+
+          $info = Join-Path $env:RUNNER_TEMP 'cutie-target.txt'
+          MSBuild.exe .\Cutie\Cutie.csproj /restore /t:Rebuild /nologo /v:minimal `
+            /p:Configuration=Release /p:Platform=AnyCPU "/p:VegasSdkDirectory=$sdk" "/p:CutieLaunchInfoFile=$info"
+          if ($LASTEXITCODE -ne 0) { throw "MSBuild failed ($LASTEXITCODE)." }
+
+          $target = (Get-Content -LiteralPath $info -Raw).Trim()
+          if ([Reflection.AssemblyName]::GetAssemblyName($target).Name -ne 'Cutie') {
+            throw 'Unexpected plugin assembly.'
+          }
+          $folder = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\cutie-package\Cutie"
+          Copy-Item -LiteralPath $target -Destination (Join-Path $folder.FullName 'Cutie.dll')
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cutie-${{ github.run_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/cutie-package/
+          if-no-files-found: error

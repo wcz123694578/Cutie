@@ -31,6 +31,11 @@
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(VegasSdkDirectory)' != ''">
+    <VegasSdkKey>$([MSBuild]::StableStringHash('$(VegasSdkDirectory)'))</VegasSdkKey>
+    <OutputPath>$(OutputPath)sdk-$(VegasSdkKey)\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)\sdk-$(VegasSdkKey)\</IntermediateOutputPath>
+  </PropertyGroup>
   <ItemGroup>
     <Reference Include="ScriptPortal.Vegas">
       <HintPath>$(VegasSdkDirectory)\ScriptPortal.Vegas.dll</HintPath>

@@ -24,6 +24,7 @@ namespace Cutie.Launcher
                         " /restore /t:Build /nologo /verbosity:minimal" +
                         " /p:Configuration=" + Quote(vs.Configuration) +
                         " /p:Platform=" + Quote(vs.Platform) +
+                        " /p:VegasSdkDirectory=" + Quote(Path.GetFullPath(settings.SdkDirectory)) +
                         " /p:CutieLaunchInfoFile=" + Quote(info))
                     {
                         WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,

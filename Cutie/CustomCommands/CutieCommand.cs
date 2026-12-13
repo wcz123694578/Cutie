@@ -20,7 +20,7 @@ namespace Cutie.CustomCommands
 
             WeakReferenceMessenger.Default.Register<ActiveViewMessage>(this, (r, m) =>
             {
-                VegasContext.Current.ActivateDockView(DockViewName);
+                m.Activated = VegasContext.Current.ActivateDockView(DockViewName);
             });
         }
 

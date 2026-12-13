@@ -114,6 +114,17 @@ namespace Cutie
 
                 var response = await HandleMcpRequest(request);
 
+                if (response.result is PreviewResult)
+                {
+                    context.Response.ContentType = "application/json";
+                    context.Response.SendChunked = true;
+                    using (var writer = new StreamWriter(context.Response.OutputStream, new UTF8Encoding(false), 16384, true))
+                    using (var jsonWriter = new JsonTextWriter(writer))
+                        JsonSerializer.CreateDefault().Serialize(jsonWriter, response);
+                    context.Response.Close();
+                    return;
+                }
+
                 var json =
                     JsonConvert.SerializeObject(response);
 
@@ -260,6 +271,8 @@ namespace Cutie
                 try
                 {
                     result = await ToolExecutor.ExecuteAsync(tool, GetToolArguments(request));
+                    if (result is PreviewResult preview)
+                        return new McpResponse { id = request.id, result = preview };
                 }
                 catch (Exception ex)
                 {

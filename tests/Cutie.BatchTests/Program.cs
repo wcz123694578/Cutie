@@ -1,9 +1,11 @@
 using Cutie;
+using Cutie.Contracts;
 using Cutie.Models;
 using Cutie.Tools;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 
@@ -19,6 +21,82 @@ internal static class Program
         try
         {
             NativeCompatibilityTests.Run(hostPaths);
+            Test("reject invalid track levels before starting a VEGAS edit", () => {
+                var tools = new TimelineTools();
+                foreach (var db in new[] { double.NaN, double.NegativeInfinity, -97d, 1d })
+                    Throws<ArgumentOutOfRangeException>(() => tools.UpdateTrack(0, volumeDb: db));
+            });
+            Test("preview requests reject invalid ranges before accessing VEGAS", () => {
+                var tools = new PerceptionTools();
+                Throws<ArgumentOutOfRangeException>(() => tools.GetMediaSegment(1, "audio", 0, 10001));
+                Throws<ArgumentException>(() => tools.GetMediaSegment(1, "unknown"));
+                foreach (var count in new[] { 0, 25 })
+                    Throws<ArgumentOutOfRangeException>(() => tools.GetMediaSegment(1, "av", frameCount: count));
+                foreach (var width in new[] { 159, 1281 })
+                    Throws<ArgumentOutOfRangeException>(() => tools.GetMediaSegment(1, "av", maxWidth: width));
+                Throws<ArgumentOutOfRangeException>(() => tools.GetPreviewFrame(-1));
+            });
+            Test("preview MCP content preserves timing and binary payload with a 2 MiB cap", () => {
+                var path = Path.GetTempFileName();
+                try
+                {
+                    Throws<IOException>(() => new PreviewResult(path, "image/png", null));
+                    File.WriteAllBytes(path, new byte[] { 1, 2, 3 });
+                    foreach (var mime in new[] { "audio/wav", "image/png", "video/mp4" })
+                    {
+                        var response = new McpResponse { id = 1, result = new PreviewResult(path, mime, new { startMs = 250 }) };
+                        var blocks = JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(response))["result"]["content"];
+                        Equal(250, (int)JObject.Parse((string)blocks[0]["text"])["startMs"]);
+                        var video = mime == "video/mp4";
+                        Equal(video ? "resource" : mime.Split('/')[0], (string)blocks[1]["type"]);
+                        var payload = video ? blocks[1]["resource"] : blocks[1];
+                        Equal(mime, (string)payload["mimeType"]);
+                        Equal("AQID", (string)payload[video ? "blob" : "data"]);
+                    }
+                    using (var stream = File.OpenWrite(path)) stream.SetLength(2097153);
+                    Throws<IOException>(() => new PreviewResult(path, "image/png", null));
+                }
+                finally { File.Delete(path); }
+            });
+            Test("AV previews enforce the combined cap and preserve the requested sampling grid", () => {
+                var path = Path.GetTempFileName();
+                try
+                {
+                    File.WriteAllBytes(path, new byte[] { 1, 2, 3 });
+                    var result = new PreviewResult(path, new[] { path, path }, new { kind = "av" }, 10000, 3000, 6);
+                    var blocks = JObject.FromObject(result)["content"];
+                    Equal(6, blocks.Count());
+                    Equal("audio/wav", (string)blocks[1]["mimeType"]);
+                    Equal(10250d, (double)JObject.Parse((string)blocks[2]["text"])["targetSourceMs"]);
+                    Equal(750d, (double)JObject.Parse((string)blocks[4]["text"])["targetOffsetMs"]);
+                    Equal("image/jpeg", (string)blocks[5]["mimeType"]);
+                    using (var stream = File.OpenWrite(path)) stream.SetLength(1048577);
+                    Throws<IOException>(() => new PreviewResult(path, new[] { path }, null, 0, 1000, 1));
+                }
+                finally { File.Delete(path); }
+            });
+            var blindClip = Environment.GetEnvironmentVariable("CUTIE_TEST_BLIND_CLIP");
+            if (!string.IsNullOrEmpty(blindClip))
+                Test("FFmpeg AV preview of six-second blind clip including EOF", () => {
+                    foreach (var start in new[] { 0, 3000 })
+                    {
+                        var result = PreviewEncoder.EncodeAv(blindClip, 7, start, 6000, 6, 160);
+                        var blocks = JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(result))["content"];
+                        int seconds = start == 0 ? 6 : 3;
+                        Equal(2 + seconds * 2, blocks.Count());
+                        var wav = Convert.FromBase64String((string)blocks[1]["data"]);
+                        Equal("RIFF", System.Text.Encoding.ASCII.GetString(wav, 0, 4));
+                        Equal(24000, BitConverter.ToInt32(wav, 24));
+                        Equal(true, Math.Abs(wav.Length - seconds * 48000) < 2400);
+                        for (int i = 0; i < seconds; i++)
+                        {
+                            var jpeg = Convert.FromBase64String((string)blocks[3 + i * 2]["data"]);
+                            Equal(true, jpeg[0] == 0xff && jpeg[1] == 0xd8);
+                            Equal(start + 500d + 1000 * i,
+                                (double)JObject.Parse((string)blocks[2 + i * 2]["text"])["targetSourceMs"]);
+                        }
+                    }
+                });
             Test("ordered references and one undo scope", () => {
                 var host = new FakeHost();
                 var batch = Plan("[{'id':'a','tool':'Edit','arguments':{'value':3}}, {'id':'b','tool':'Edit','arguments':{'value':{'$ref':'a#/value'}}}]", host);

@@ -114,6 +114,8 @@ namespace Cutie
                 eventCount = track.Events.Count,
                 mute = track.Mute,
                 solo = track.Solo,
+                volumeDb = track is AudioTrack audio && audio.Volume > 0
+                    ? (double?)Math.Round(20 * Math.Log10(audio.Volume), 3) : null,
                 selected = track.Selected,
                 lengthMs = track.Length.ToMilliseconds(),
                 compositing = track is VideoTrack video ? DescribeCompositing(video) : null

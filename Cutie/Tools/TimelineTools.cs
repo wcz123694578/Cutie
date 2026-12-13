@@ -69,13 +69,22 @@ namespace Cutie.Tools
             });
         }
 
-        [McpServerTool, Description("Update a track. Omitted fields are unchanged.")]
+        [McpServerTool, Description("Update a track. Optional volumeDb sets audio track volume (-96 to 0 dB). Omitted fields are unchanged.")]
         [ToolExecution(ToolKind.Edit)]
-        public object UpdateTrack(int trackIndex, string name = null, bool? mute = null, bool? solo = null)
+        public object UpdateTrack(int trackIndex, string name = null, bool? mute = null, bool? solo = null,
+            double? volumeDb = null)
         {
+            if (volumeDb.HasValue && (double.IsNaN(volumeDb.Value) || volumeDb < -96 || volumeDb > 0))
+                throw new ArgumentOutOfRangeException(nameof(volumeDb));
             return VegasToolSupport.Edit("Update track", () =>
             {
                 var track = VegasToolSupport.Track(trackIndex);
+                if (volumeDb.HasValue)
+                {
+                    if (!(track is AudioTrack audio))
+                        throw new ArgumentException("Volume requires an audio track.", nameof(trackIndex));
+                    audio.Volume = (float)Math.Pow(10, volumeDb.Value / 20);
+                }
                 if (name != null) track.Name = name;
                 if (mute.HasValue) track.Mute = mute.Value;
                 if (solo.HasValue) track.Solo = solo.Value;

@@ -86,11 +86,11 @@ if ($LASTEXITCODE -eq 0) {
 
 ## GitHub Actions 打包
 
-[Package Cutie](../.github/workflows/package.yml) 在自托管 Windows x64 Runner 上编译 Release，不启动 VEGAS，不创建 GitHub Release。
+[Package Cutie](../.github/workflows/package.yml) 在 GitHub 托管的 `windows-2022` 上编译 Release，无需自托管 Runner 或本机在线。不启动 VEGAS，不创建 GitHub Release。
 
-1. 在仓库 **Settings → Actions → Runners** 注册专用 Runner，保留默认标签并添加 `vegas-sdk`。使用隔离的构建环境，不要将日常工作机接入公开仓库运行不受信任的代码。
-2. 安装 PowerShell 7、Visual Studio 的 .NET 桌面开发工具和 .NET Framework 4.8.1 开发工具。确保 Runner 账户可以读取 SDK 并还原 NuGet 包。
-3. 在 **Settings → Secrets and variables → Actions → Variables** 添加仓库变量 `VEGAS_SDK_DIRECTORY`，值为 Runner 上同时包含两个 ScriptPortal DLL 的绝对目录，例如 `C:\Program Files\VEGAS\VEGAS Pro 18.0`，不要加引号。无需上传 SDK 或提交本机配置文件。
+1. 准备获授权用于云端构建的 **VEGAS Pro 18** 私有 SDK ZIP。将同一套 18 版安装目录中的 `ScriptPortal.Vegas.dll` 和 `ScriptPortal.MediaSoftware.Skins.dll` 放在压缩包根目录。工作流要求前者的程序集主版本为 18；后者可以是 11。不要将 SDK 或下载链接提交到仓库。
+2. 在 **Settings → Secrets and variables → Actions → Secrets** 新建 `VEGAS_SDK_URL`，填写云端可直接下载 ZIP 的 HTTPS 链接，不要填登录页或网盘预览页。使用限时链接时，过期后需更新。
+3. 对可信原始 ZIP 执行 `(Get-FileHash -LiteralPath .\vegas-sdk.zip -Algorithm SHA256).Hash`，将 64 位结果填入同一设置页 **Variables** 下的 `VEGAS_SDK_SHA256`。工作流在解压前校验哈希；更换 ZIP 后需重新计算。原有 `VEGAS_SDK_DIRECTORY` 不再使用。
 4. 工作流进入默认分支后，在 **Actions → Package Cutie → Run workflow** 选择可信分支运行。推送 `v` 开头的标签（如 `v0.1.0`）也会触发打包；标签指向的提交必须包含工作流。普通分支推送和拉取请求不会触发。
 5. 在运行摘要的 **Artifacts** 下载 `Cutie-<运行编号>-<尝试次数>`。将 ZIP 解压到用户文档下的 `VEGAS Application Extensions`，确认得到 `Cutie\Cutie.dll`。依赖由 Costura 嵌入，不包含 VEGAS SDK、调试符号或 FFmpeg。
 

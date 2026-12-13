@@ -1,10 +1,21 @@
-# VEGAS 调试启动器
+[Cutie](../README.md) / 开发指南
+
+# 使用 Visual Studio 调试 Cutie
 
 [Cutie.Launcher](../Cutie.Launcher/) 从 Visual Studio 启动一个新的 VEGAS 进程，加载本次生成的 Cutie，并让当前 VS 附加到该进程。它不会接管已经打开的 VEGAS，也不需要把插件复制到安装目录。
 
+[首次调试](#首次调试) · [切换版本](#再次调试与切换版本) · [构建过程](#本机配置与构建过程) · [故障排查](#故障排查)
+
 ## 首次调试
 
-准备支持 `.slnx` 的 Visual Studio，安装“.NET 桌面开发”工作负载及 .NET Framework 4.8.1 开发工具。确认本机已安装 VEGAS Pro，并能还原项目的 NuGet 包。
+| 环境 | 要求 |
+| --- | --- |
+| Visual Studio | 支持 `.slnx`，已安装“.NET 桌面开发”工作负载 |
+| 目标框架 | .NET Framework 4.8.1 开发工具 |
+| VEGAS Pro | 本机已安装宿主，编译 SDK 包含下表所列的两个程序集 |
+| NuGet | 能够还原项目依赖 |
+
+### 启动调试会话
 
 1. 用 VS 打开 [Cutie.slnx](../Cutie.slnx)，右键 `Cutie.Launcher` → **设为启动项目**。建议使用 `Debug` 配置。
 2. 在 **工具 → 选项 → 项目和解决方案 → 生成并运行** 中开启“运行时仅生成启动项目和依赖项”。启动器不依赖 Cutie，首次配置时即使插件尚未解析 VEGAS 引用，也能先打开选择窗口。
@@ -17,13 +28,14 @@
 | 调试版本 | 实际运行的 VEGAS 宿主 | 主程序文件，例如 `vegas180.exe` 或 `vegas2026.exe` |
 | 编译 SDK | 编译插件时引用的 API | 同时包含 `ScriptPortal.Vegas.dll` 和 `ScriptPortal.MediaSoftware.Skins.dll` 的目录，不是 DLL 文件 |
 
-启动器从注册表卸载信息和固定磁盘上的常见安装目录查找 VEGAS。首次默认选择扫描列表中的首项，SDK 默认取最旧的可用版本。**切换调试版本不会自动切换已选 SDK**，请分别确认。
+> [!IMPORTANT]
+> 切换调试版本不会自动切换已选 SDK。首次扫描时，启动器默认选择列表中的首个宿主和最旧的可用 SDK。启动前请分别核对两项。
 
 ### 验证插件和断点
 
 在 [CutieCommand.cs](../Cutie/CustomCommands/CutieCommand.cs) 中给打开扩展时执行的代码设置断点，再从 VEGAS 菜单打开扩展。VS 同时显示启动器和 VEGAS 属于正常现象。检查调用栈或模块时，选择日志中 PID 对应的 **VEGAS** 进程。
 
-调试器是在进程启动后才附加的，早期初始化代码可能已经执行。若要验证 MCP，打开 Cutie 面板后，在 VS Code 执行 **MCP: 列出服务器**，启动或重启 Cutie，再调用只读工具 `get_project_info`。工作区地址见 [mcp.json](../.vscode/mcp.json)，媒体预览要求见 [README](../README.md)。
+调试器是在进程启动后才附加的，早期初始化代码可能已经执行。要继续验证 MCP，请按[快速开始](../README.md#快速开始)连接客户端，再检查[媒体转发](media-preview.md#验证客户端的媒体转发)。
 
 ## 再次调试与切换版本
 
@@ -101,6 +113,14 @@ if ($LASTEXITCODE -eq 0) {
 
 重新生成以还原依赖。启动器和解决方案构建都会使用这个目录，不会修改全局 NuGet 配置。要恢复默认缓存，移除该属性并重新还原。
 
-## 窗体编辑与高 DPI
+## 维护启动器界面
 
-窗体采用标准 WinForms 分部类结构：`LauncherForm.cs` 保存行为，`LauncherForm.Designer.cs` 保存 `InitializeComponent` 和控件声明，`LauncherForm.resx` 保存资源。可直接在 VS 中打开窗体设计器拖放编辑。`App.config` 启用 PerMonitorV2，清单声明 Windows 10/11 兼容，窗体使用 96 DPI 基线及 DPI 自动缩放。
+在 VS 中打开 WinForms 设计器编辑布局。窗体采用 96 DPI 基线及 DPI 自动缩放，[App.config](../Cutie.Launcher/App.config) 启用 `PerMonitorV2`。调整布局后，请检查不同缩放比例下的路径显示和按钮位置。
+
+| 文件 | 职责 |
+| --- | --- |
+| [LauncherForm.cs](../Cutie.Launcher/LauncherForm.cs) | 扫描安装、处理用户操作、更新界面状态 |
+| [LauncherForm.Designer.cs](../Cutie.Launcher/LauncherForm.Designer.cs) | 控件声明和 `InitializeComponent` |
+| [LauncherForm.resx](../Cutie.Launcher/LauncherForm.resx) | 窗体资源 |
+
+[返回项目首页](../README.md) · [媒体预览](media-preview.md) · [批量操作](batch-operations.md)

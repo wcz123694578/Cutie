@@ -1,49 +1,84 @@
-# Vegas Cutie 插件
-由于我图方便直接在脚本层面实现mcp，写完工具调用后去拉mcp aspnet的包才发现不支持.net standard，于是让gpt大人帮我写了一个httpserver。
+<div align="center">
 
-## 使用方法
-1. 把下载的文件夹解压到用户文件夹下的`Vegas Application Extensions`目录里，重启Vegas Pro。
-2. 在Vegas Pro的`工具>扩展`菜单项中点击 `CutieCommand`，打开插件界面。
-3. 在设置界面中设置好MCP Server的端口号，在主界面点击开启MCP按钮。
+# Cutie
 
-## 多模态预览
+**通过 Model Context Protocol (MCP) 在 VEGAS Pro 中查看素材、编辑时间线和执行批量操作。**
 
-- `get_preview_frame`：传入 `atMs`，返回时间线合成画面的 PNG。与 `save_preview_snapshot` 一样，若无法激活 Cutie 停靠视图，会在调用 VEGAS 截图前报错，请重新打开插件视图。激活成功也不能保证原生截图不会阻塞，见[截图排查记录](docs/preview-snapshot-analysis.md)。
-- `get_media_segment`：从 `list_media` 获取 `mediaId`，传入 `kind`（`av`、`audio`、`video`、`storyboard` 或 `spectrum`）、`startMs`（默认 0）和 `lengthMs`（默认 5000，范围 1–10000）。时间相对原始素材，不含时间线效果，接近结尾时可能短于请求时长。VEGAS 失焦时即使报告离线或时长为零，只要工程中的源文件仍可读，工具仍会尝试提取。
+![Windows](https://img.shields.io/badge/平台-Windows-0078D4)
+![.NET Framework 4.8.1](https://img.shields.io/badge/.NET_Framework-4.8.1-512BD4)
+![MCP over HTTP](https://img.shields.io/badge/MCP-HTTP-176B53)
 
-### 联合视听预览
+[快速开始](#快速开始) · [使用示例](#使用示例) · [文档](#文档) · [参与开发](#参与开发)
 
-素材同时有音轨和视频轨时，可用一次 `get_media_segment` 调用获取 WAV 和多张 JPEG。例如，查看原素材第 10 至 13 秒可传入以下参数。
+</div>
+
+Cutie 是运行在 VEGAS Pro 内部的应用程序扩展。它通过本机 HTTP 服务将当前工程提供给支持 MCP 的客户端。你可以先让助手列出素材和轨道，查看指定时间的合成画面，再确认要执行的剪辑操作。编辑结果保留在 VEGAS 时间线上，方便继续手动调整。
+
+## 快速开始
+
+需要 Windows、VEGAS Pro、.NET Framework 4.8.1 和支持 HTTP MCP 的客户端。提取原始素材片段还需要 [FFmpeg](docs/media-preview.md#依赖与限制)；时间线截图不需要。
+
+### 1. 加载扩展
+
+- **使用已编译的插件**：将插件文件夹解压到用户文档目录下的 `VEGAS Application Extensions`，重启 VEGAS Pro。
+- **从源码运行**：使用 Visual Studio 打开 [Cutie.slnx](Cutie.slnx)，将 `Cutie.Launcher` 设为启动项目，按 **F5**。详见[调试启动器指南](docs/debug-launcher.md)。
+
+在 VEGAS Pro 中选择 **工具 → 扩展 → CutieCommand**，在插件面板中开启 MCP 服务。
+
+### 2. 连接客户端
+
+使用 VS Code 打开本仓库时，可直接使用已有的 [MCP 配置](.vscode/mcp.json)。其他 VS Code 工作区可在 `.vscode/mcp.json` 的 `servers` 中添加 `Cutie`：
 
 ```json
-{"mediaId":36,"kind":"av","startMs":10000,"lengthMs":3000,"frameCount":6,"maxWidth":640}
+{
+  "servers": {
+    "Cutie": {
+      "type": "http",
+      "url": "http://127.0.0.1:57231/"
+    }
+  }
+}
 ```
 
-响应依次包含片段信息、音频块和若干对时间文本与图片块。`frameCount` 默认为 6（1–24），`maxWidth` 默认为 640（160–1280），同时限制宽高并保持比例。全部媒体合计超过 2 MiB 时，请减少帧数、尺寸或时长。单一音轨请用 `audio`，无声视频可用 `storyboard`。
+在命令面板中运行 **MCP: 列出服务器**，选择 **Cutie → 启动**。其他客户端请使用相同的 HTTP 地址，配置格式以客户端文档为准。
 
-每帧标注请求区间等分后的目标中点。`targetSourceMs` 相对素材起点，`targetOffsetMs` 相对片段起点。示例首帧分别为 10250 和 250 毫秒。目标时间不代表解码帧的精确 PTS。接近结尾时以 `returnedFrameCount` 为准，未取到帧时请缩短区间。
+### 3. 验证连接
 
-素材片段需要支持 libx264、AAC 的 FFmpeg，默认路径为 `%ProgramFiles%\FFmpeg\ffmpeg.exe`，也可在启动 VEGAS 前设置环境变量 `CUTIE_FFMPEG` 指向可执行文件的绝对路径。截图不依赖 FFmpeg。
+在 VEGAS 中打开测试工程，向助手发送：
 
-预览仅支持独立调用，同时处理一个请求，忙时请稍后重试。单次媒体上限为 2 MiB（编码为 Base64 前），转码超时 30 秒。音频返回 24 kHz 单声道 WAV；视频返回 15 fps、最大 854×480 的 MP4 内嵌资源，保留可用的第一路音频。客户端必须能将相应内容转交模型，仅显示资源不代表模型已读取视频。
+> 使用 Cutie 调用 `get_project_info` 和 `list_tracks`，列出当前工程的分辨率、帧率和轨道名称。不要修改工程。
 
-若客户端只显示文本或资源引用，可将 `kind` 改为 `storyboard`（按时间顺序排列的 3×2 分镜图，按请求时长等分采样）或 `spectrum`（单声道频谱图，横轴为时间，纵轴为 0–4000 Hz）。两者均返回 PNG，不等同于连续视频、语音或原声理解。片段接近素材结尾时请缩短请求时长，避免分镜缺帧。
+将返回结果与 VEGAS 中的工程属性和轨道列表对照。如果连接失败，请确认插件面板中的服务已开启，并在客户端重新连接。
 
-### 媒体盲测
+> [!IMPORTANT]
+> Cutie 可以修改当前工程。首次尝试批量编辑前请另存工程副本。批次执行失败时，已经完成的操作不会自动回滚。
 
-在 VS Code 的“MCP: 列出服务器”中启动 Cutie（工作区配置指向 `127.0.0.1:57231`）。运行 `pwsh -File .\tests\integration\New-PreviewBlindTest.ps1`，将输出的 MP4 导入测试工程的素材池。请勿将同名 JSON 答案提供给模型。
+## 使用示例
 
-让模型只通过 Cutie 的 `get_media_segment` 请求一次 `kind="av"`、`startMs=0`、`lengthMs=6000`、`frameCount=6`，逐秒报告画面颜色和音调高低。单独测试 `audio` 和 `video` 时请换一份新样片。若只收到资源描述或文本，记录为未识别。模型作答后再对照 JSON。本地解码、提前读取答案或调用其他工具分析不算通过。测试结束后移除测试素材并删除生成的两个文件。
+| 任务 | 可以这样告诉助手 |
+| --- | --- |
+| 查看合成效果 | 截取时间线第 5 秒的画面，检查字幕是否遮挡主体。 |
+| 浏览原始素材 | 列出素材池中的视频，将第一段视频的前 6 秒生成分镜图。 |
+| 调整音轨 | 找到名为 BGM 的音轨，将轨道电平设为 −12 dB，并回读确认。 |
+| 批量编辑 | 列出选中事件的起点，等我确认后再为每个起点添加标记。 |
 
-无需启动 VEGAS 的编码回归测试可将环境变量 `CUTIE_TEST_BLIND_CLIP` 指向脚本生成的六秒 MP4，再运行 `Cutie.BatchTests.exe`。该测试检查完整片段和跨文件末尾的返回结构，不验证客户端的媒体转发。
+`update_track` 的 `volumeDb` 参数仅用于音轨，范围为 −96 至 0 dB，省略时保持原值。`list_tracks` 在视频轨或零增益时返回 `null`。
 
-## 常见问题
+> [!NOTE]
+> 客户端能显示媒体资源，不代表模型能直接听到音频或观看视频。若客户端只转发图片，可使用分镜图或频谱图。参见[媒体转发验证](docs/media-preview.md#验证客户端的媒体转发)。
 
-`update_track` 的可选参数 `volumeDb` 用于设置音频轨道音量（-96 至 0 dB），省略不变。`list_tracks` 返回当前电平，视频轨或零增益时该值为 `null`。
+## 文档
 
-批量操作使用 `execute_batch` / `start_batch`，默认整批一次撤销。接口、对象引用、执行边界与测试方法见 [批量操作说明](docs/batch-operations.md)。
+| 指南 | 内容 |
+| --- | --- |
+| [媒体预览](docs/media-preview.md) | 时间线截图、素材片段、FFmpeg 配置与客户端验证 |
+| [批量操作](docs/batch-operations.md) | `execute_batch`、`start_batch`、对象引用与撤销边界 |
+| [复制轨道](docs/track-duplication.md) | 复制入口、API 选择与撤销行为 |
+| [调试启动器](docs/debug-launcher.md) | 从源码运行、切换 SDK、离线检查与故障排查 |
+| [截图排查记录](docs/preview-snapshot-analysis.md) | VEGAS 原生截图阻塞的已知情况 |
 
-## 开发调试
-将解决方案内的 `Cutie.Launcher` 设为启动项目，按 F5 配置并启动 VEGAS 调试。详见 [调试启动器说明](docs/debug-launcher.md)。
+## 参与开发
 
-轨道复制入口、通用 API 分流及撤销边界见 [复制轨道说明](docs/track-duplication.md)。
+插件实现位于 [Cutie](Cutie/)，MCP 工具按功能组织在 [Tools](Cutie/Tools/)。修改前可先阅读[调试启动器指南](docs/debug-launcher.md)，并在[测试目录](tests/)查找对应的回归场景。
+
+欢迎通过 [Issues](https://github.com/wcz123694578/Cutie/issues) 报告问题。请附上 VEGAS 版本、MCP 客户端、最小复现步骤、预期结果和实际结果。提交拉取请求时，请说明验证过的宿主与 SDK 组合，并移除日志中的私人路径和素材信息。

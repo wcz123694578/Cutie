@@ -89,8 +89,8 @@ if ($LASTEXITCODE -eq 0) {
 [Package Cutie](../.github/workflows/package.yml) 在 GitHub 托管的 `windows-2022` 上编译 Release，无需自托管 Runner 或本机在线。不启动 VEGAS，不创建 GitHub Release。
 
 1. 准备获授权用于云端构建的 **VEGAS Pro 18** 私有 SDK ZIP。将同一套 18 版安装目录中的 `ScriptPortal.Vegas.dll` 和 `ScriptPortal.MediaSoftware.Skins.dll` 放在压缩包根目录。工作流要求前者的程序集主版本为 18；后者可以是 11。不要将 SDK 或下载链接提交到仓库。
-2. 在 **Settings → Secrets and variables → Actions → Secrets** 新建 `VEGAS_SDK_URL`，填写云端可直接下载 ZIP 的 HTTPS 链接，不要填登录页或网盘预览页。使用限时链接时，过期后需更新。
-3. 对可信原始 ZIP 执行 `(Get-FileHash -LiteralPath .\vegas-sdk.zip -Algorithm SHA256).Hash`，将 64 位结果填入同一设置页 **Variables** 下的 `VEGAS_SDK_SHA256`。工作流在解压前校验哈希；更换 ZIP 后需重新计算。原有 `VEGAS_SDK_DIRECTORY` 不再使用。
+2. 将 `vegas-sdk-18.zip` 放在私有仓库 `wcz123694578/cutie-sdk` 默认分支的根目录。工作流在解压前校验 SHA-256。更换 ZIP 时，对可信原始文件执行 `(Get-FileHash -LiteralPath .\vegas-sdk-18.zip -Algorithm SHA256).Hash`，同步更新工作流中的 `$expected`。
+3. [创建细粒度令牌](https://github.com/settings/personal-access-tokens/new)，只选择 `cutie-sdk`，授予 **Contents → Read-only**。在 **Cutie** 的 **Settings → Secrets and variables → Actions → New repository secret** 中保存为 `CUTIE_SDK_TOKEN`，到期后更新。默认的 `GITHUB_TOKEN` 无权读取另一个私有仓库。无需配置下载地址或哈希变量。
 4. 工作流进入默认分支后，在 **Actions → Package Cutie → Run workflow** 选择可信分支运行。推送 `v` 开头的标签（如 `v0.1.0`）也会触发打包；标签指向的提交必须包含工作流。普通分支推送和拉取请求不会触发。
 5. 在运行摘要的 **Artifacts** 下载 `Cutie-<运行编号>-<尝试次数>`。将 ZIP 解压到用户文档下的 `VEGAS Application Extensions`，确认得到 `Cutie\Cutie.dll`。依赖由 Costura 嵌入，不包含 VEGAS SDK、调试符号或 FFmpeg。
 

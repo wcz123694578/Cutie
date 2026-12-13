@@ -22,18 +22,20 @@ jobs:
       - name: Download and verify VEGAS Pro 18 SDK
         shell: pwsh
         env:
-          VEGAS_SDK_URL: ${{ secrets.VEGAS_SDK_URL }}
-          VEGAS_SDK_SHA256: ${{ vars.VEGAS_SDK_SHA256 }}
+          SDK_TOKEN: ${{ secrets.CUTIE_SDK_TOKEN }}
         run: |
-          if ($env:VEGAS_SDK_URL -notmatch '^https://\S+$') {
-            throw 'Set the VEGAS_SDK_URL secret to an HTTPS ZIP download URL.'
-          }
-          if ($env:VEGAS_SDK_SHA256 -notmatch '^[a-f0-9]{64}$') {
-            throw 'Set the VEGAS_SDK_SHA256 variable to the SHA-256 of the SDK ZIP.'
+          if ([string]::IsNullOrWhiteSpace($env:SDK_TOKEN)) {
+            throw 'Set CUTIE_SDK_TOKEN in Cutie Actions secrets with read-only Contents access to cutie-sdk.'
           }
           $archive = Join-Path $env:RUNNER_TEMP 'vegas-sdk.zip'
-          Invoke-WebRequest -Uri $env:VEGAS_SDK_URL -OutFile $archive -TimeoutSec 120
-          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $env:VEGAS_SDK_SHA256) {
+          $headers = @{
+            Authorization = "Bearer $env:SDK_TOKEN"
+            Accept = 'application/vnd.github.raw+json'
+          }
+          $url = 'https://api.github.com/repos/wcz123694578/cutie-sdk/contents/vegas-sdk-18.zip'
+          Invoke-WebRequest -Uri $url -Headers $headers -OutFile $archive -TimeoutSec 120
+          $expected = '9D5EBBD3A9A22367E4D08C671F1FB808B2747DDEDA2806A117A855CA22036CCE'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
             throw 'VEGAS SDK ZIP checksum mismatch.'
           }
           $sdk = Join-Path $env:RUNNER_TEMP 'vegas-sdk'

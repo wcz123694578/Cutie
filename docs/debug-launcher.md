@@ -1,31 +1,105 @@
 # VEGAS 调试启动器
 
-1. 在 Visual Studio 中打开 `Cutie.slnx`，安装“.NET 桌面开发”工作负载及 .NET Framework 4.8.1 开发工具。
-2. 在解决方案资源管理器中右键 `Cutie.Launcher`，选择“设为启动项目”。在“工具 → 选项 → 项目和解决方案 → 生成并运行”中，保持“运行时仅生成启动项目和依赖项”开启。启动器没有 Cutie 项目依赖，首次配置不需要 VEGAS 引用已就绪。
-3. 按 F5，在窗口中选择“调试版本”和“编译 SDK”，点击“生成并启动 VEGAS”。扫描不到时浏览选择 `vegas*.exe` 或 SDK 目录。
-4. 等窗口显示“调试器已附加”，在 VEGAS 的“工具 → 扩展”中打开 `CutieCommand`，即可命中插件断点。
+[Cutie.Launcher](../Cutie.Launcher/) 从 Visual Studio 启动一个新的 VEGAS 进程，加载本次生成的 Cutie，并让当前 VS 附加到该进程。它不会接管已经打开的 VEGAS，也不需要把插件复制到安装目录。
 
-每次 F5 都显示版本选择窗口，并自动填入上次配置。直接在“调试版本”列表中切换，然后点击“生成并启动 VEGAS”；打开窗口不会自行启动或附加。切换前先停止之前的调试并退出占用插件 DLL 的 VEGAS。
+## 首次调试
 
-## 配置和生成
+准备支持 `.slnx` 的 Visual Studio，安装“.NET 桌面开发”工作负载及 .NET Framework 4.8.1 开发工具。确认本机已安装 VEGAS Pro，并能还原项目的 NuGet 包。
 
-- `Vegas.local.props` 仅保存本机 SDK 目录与启动程序路径，已加入 Git 忽略。SDK 默认使用扫描到的最旧版本，也可选择其他安装版本或单独的 SDK 目录；调试版本可独立选择。
-- 启动器通过 MSBuild 全局属性 `VegasSdkDirectory` 将所选 SDK 同时传给 Cutie 和 Cutie.Shared。共享项目按 SDK 目录隔离中间文件和输出，避免切换 SDK 后复用其他版本的 DLL。命令行生成也可指定 `/p:VegasSdkDirectory="实际 SDK 目录"`。不会把 VEGAS 自带的 DLL 复制或嵌入插件。
-- 启动器通过父进程链及 COM 运行对象表匹配启动它的 VS，同时核对解决方案位置。不会随便连接另一个 VS 实例。
-- F5 调试启动器期间无法使用 VS 解决方案生成接口，因此启动器使用**所属 VS 自带的 MSBuild**生成 Cutie，沿用 Cutie 当前配置与平台，保存已打开文件后执行还原和生成。输出显示在启动器窗口。
-- 构建目标返回实际 `TargetPath`，启动器据此传入 `-CMDMODULE`，不写死 Debug、框架输出路径或安装位置。随后仅按新启动的进程 ID 附加 .NET Framework 调试器。多个进程调试时 VS 会同时显示启动器和 VEGAS。
-- 启动器无需引用 VEGAS、Cutie、EnvDTE 或增加 VS 扩展。使用安装的 VS 的 COM 自动化接口；VS 与启动器须具有相同权限。
+1. 用 VS 打开 [Cutie.slnx](../Cutie.slnx)，右键 `Cutie.Launcher` → **设为启动项目**。建议使用 `Debug` 配置。
+2. 在 **工具 → 选项 → 项目和解决方案 → 生成并运行** 中开启“运行时仅生成启动项目和依赖项”。启动器不依赖 Cutie，首次配置时即使插件尚未解析 VEGAS 引用，也能先打开选择窗口。
+3. 按 **F5**，等待扫描完成。核对下面两个选项，首次调试建议选同一套安装。仅打开窗口不会启动 VEGAS。
+4. 点击 **生成并启动 VEGAS**。启动器会保存配置和 VS 中打开的文档。日志依次显示生成结果、实际加载路径、启动程序和进程 ID。
+5. 等到显示 **调试器已附加到 VEGAS（PID …）**，在新开的 VEGAS 中选择 **工具 → 扩展 → CutieCommand**。
 
-## 失败处理和限制
+| 选项 | 决定什么 | 扫描不到时手动选择 |
+| --- | --- | --- |
+| 调试版本 | 实际运行的 VEGAS 宿主 | 主程序文件，例如 `vegas180.exe` 或 `vegas2026.exe` |
+| 编译 SDK | 编译插件时引用的 API | 同时包含 `ScriptPortal.Vegas.dll` 和 `ScriptPortal.MediaSoftware.Skins.dll` 的目录，不是 DLL 文件 |
 
-- 若 NuGet 还原因默认缓存中的 `FodyCommon.dll` 拒绝访问而失败，可在仓库根目录创建 Git 忽略的 `NuGet.props.user`，内容为 `<Project><PropertyGroup><RestorePackagesPath>$(LOCALAPPDATA)\Cutie\NuGetPackages</RestorePackagesPath></PropertyGroup></Project>`。启动器构建与解决方案构建共用此设置，不修改全局缓存。删除该文件即可恢复默认设置。
+启动器从注册表卸载信息和固定磁盘上的常见安装目录查找 VEGAS。首次默认选择扫描列表中的首项，SDK 默认取最旧的可用版本。**切换调试版本不会自动切换已选 SDK**，请分别确认。
 
-- 取消向导可直接关闭窗口，不生成插件、不启动 VEGAS。
-- 路径失效时回到配置界面。生成失败不会启动 VEGAS；DLL 被占用时需手动停止对应调试并退出占用进程。
-- 自动附加失败会显示 VEGAS 的 PID 并保留进程，便于手动附加；再次启动前请自行退出该进程。启动器不自动关闭已有 VEGAS。
-- 关闭启动器窗口不会主动关闭 VEGAS；在 VS 停止调试时按 VS 的进程管理规则处理。
-- 自动附加前执行的初始化代码不保证命中断点。使用新版 SDK 编译也不代表保证兼容旧 VEGAS，仍需在目标版本测试。
-- 首次配置会新增本机 MSBuild 导入文件，已加载的编辑器项目可能提示重新加载；接受重新加载即可。启动器的实际生成通过新 MSBuild 进程读取最新配置。
+### 验证插件和断点
+
+在 [CutieCommand.cs](../Cutie/CustomCommands/CutieCommand.cs) 中给打开扩展时执行的代码设置断点，再从 VEGAS 菜单打开扩展。VS 同时显示启动器和 VEGAS 属于正常现象。检查调用栈或模块时，选择日志中 PID 对应的 **VEGAS** 进程。
+
+调试器是在进程启动后才附加的，早期初始化代码可能已经执行。若要验证 MCP，打开 Cutie 面板后，在 VS Code 执行 **MCP: 列出服务器**，启动或重启 Cutie，再调用只读工具 `get_project_info`。工作区地址见 [mcp.json](../.vscode/mcp.json)，媒体预览要求见 [README](../README.md)。
+
+## 再次调试与切换版本
+
+1. 保存 VEGAS 工程，在 VS 中停止调试。若之前的 VEGAS 仍在运行并占用插件 DLL，手动退出该实例。
+2. 再按 **F5**。启动器会回填上次保存的配置；按需要更换宿主、SDK 或两者。
+3. 点击 **生成并启动 VEGAS**，核对日志中的目标路径和新 PID。使用新版 SDK 编译通过，不代表旧宿主能加载或执行新版 API。
+
+扫描结束后可直接关闭选择窗口取消启动。扫描、生成或附加期间需等待操作完成。成功附加后，本次窗口不再允许重复启动；关闭窗口不会主动关闭 VEGAS，停止调试时进程由 VS 管理。
+
+## 本机配置与构建过程
+
+仓库根目录的 [Directory.Build.props](../Directory.Build.props) 按需导入以下两个文件。它们均由 Git 忽略，无需提交。
+
+| 文件 | 来源与用途 |
+| --- | --- |
+| `Vegas.local.props` | 点击启动按钮并通过路径校验后写入 `VegasExecutable` 和 `VegasSdkDirectory` 的绝对路径。即使随后生成失败，下次仍会读到这次选择。 |
+| `NuGet.props.user` | 可选的本机还原设置。仅在需要独立包缓存时手动创建，见下文。 |
+
+若要重置版本选择，关闭启动器后移走 `Vegas.local.props`，再按 F5。VS 提示重新加载项目时接受即可。路径可以包含空格，但不能包含 `$`、`@`、`%`、分号或换行。
+
+### 从生成到附加
+
+1. [VisualStudioSession](../Cutie.Launcher/VisualStudioSession.cs) 通过父进程链和 COM 运行对象表定位启动它的 VS，核对解决方案目录，读取 Cutie 项目的活动配置与平台。无需额外安装 VS 扩展。
+2. [DebugLaunch](../Cutie.Launcher/DebugLaunch.cs) 使用该 VS 自带的 MSBuild 在独立进程中还原并生成 [Cutie.csproj](../Cutie/Cutie.csproj)，将输出转发到启动器日志。生成失败时不会启动 VEGAS。
+3. `VegasSdkDirectory` 作为 MSBuild 全局属性传给主项目和 [Cutie.Shared](../Cutie.Shared/Cutie.Shared.csproj)。共享项目的输出和中间目录都带有 `sdk-<路径哈希>`，不同 SDK 目录之间切换通常无需清理。该隔离针对路径，不区分同一路径下被替换的 DLL。
+4. 启动器读取构建返回的 `TargetPath`，确认 `Cutie.dll` 存在后，将其**所在目录**通过 `-CMDMODULE:"<输出目录>"` 传给 VEGAS。无需写死输出路径，也不需要随插件分发 VEGAS 自带的 DLL。
+5. VS 仅向新进程的 PID 附加 .NET Framework 调试器。若附加失败，保留 VEGAS 进程供手动附加。
+
+### 只编译，不启动 VEGAS
+
+在 Visual Studio 的 **Developer PowerShell** 中进入仓库根目录。已配置 `Vegas.local.props` 时直接运行第一条；临时改用其他 SDK 时改跑第二组，替换示例目录即可。命令行覆盖只对本次生成有效。
+
+```powershell
+MSBuild.exe .\Cutie\Cutie.csproj /restore /t:Build /p:Configuration=Debug
+
+$sdk = 'C:\Program Files\VEGAS\VEGAS Pro 18.0'
+MSBuild.exe .\Cutie\Cutie.csproj /restore /t:Build /p:Configuration=Debug "/p:VegasSdkDirectory=$sdk"
+```
+
+修改启动器后，可单独运行[启动器离线检查](../tests/Cutie.LauncherTests/)。这是控制台程序，不会启动 VEGAS，也不验证实际附加过程。
+
+```powershell
+MSBuild.exe .\tests\Cutie.LauncherTests\Cutie.LauncherTests.csproj /restore /p:Configuration=Release
+if ($LASTEXITCODE -eq 0) {
+    & .\tests\Cutie.LauncherTests\bin\Release\net481\Cutie.LauncherTests.exe
+}
+```
+
+## 故障排查
+
+先看启动器日志中最后成功的步骤。**已经出现 VEGAS 的 PID 时，先检查该进程，不要反复启动。**
+
+| 现象 | 处理方法 |
+| --- | --- |
+| F5 后先报缺少 VEGAS 引用，没有版本窗口 | 确认启动项目是 `Cutie.Launcher`，且仅生成启动项目及其依赖项，不要先生成整个解决方案。 |
+| 找不到所属 VS 或当前解决方案 | 不要双击启动器 EXE。用打开当前解决方案的 VS 按 F5，确保 Cutie 项目已加载，VS 与启动器权限一致。 |
+| 提示 VS 正在调试其他进程 | 停止当前 VS 中的其他调试会话，再按 F5。 |
+| 版本列表为空或已保存路径失效 | 分别浏览选择主程序和 SDK 目录；确认两个 ScriptPortal DLL 都存在。 |
+| DLL 被占用，生成无法写入 | 保存工程并退出占用该输出的 VEGAS。仅关闭 Cutie 面板不等于卸载插件。 |
+| 生成成功但自动附加失败 | 在当前 VS 选择 **调试 → 附加到进程**，按日志 PID 定位 VEGAS，选择托管的 .NET Framework 代码类型后附加。 |
+| 断点空心或未命中 | 在 **调试 → 窗口 → 模块** 中检查 VEGAS 加载的 `Cutie.dll` 路径是否与日志一致，确认符号已加载，再触发附加后的操作。 |
+| 插件可用但 MCP 不通 | 核对 Cutie 服务是否在运行，客户端地址是否为 `http://127.0.0.1:57231/`。重启 VEGAS 后重新连接客户端。 |
+
+### NuGet 缓存拒绝访问
+
+如果还原日志明确指向默认包缓存中的 `FodyCommon.dll` 拒绝访问，可在仓库根目录创建 `NuGet.props.user`。若文件已存在，将属性合并到现有 `PropertyGroup`，不要覆盖其他本机设置。
+
+```xml
+<Project>
+  <PropertyGroup>
+    <RestorePackagesPath>$(LOCALAPPDATA)\Cutie\NuGetPackages</RestorePackagesPath>
+  </PropertyGroup>
+</Project>
+```
+
+重新生成以还原依赖。启动器和解决方案构建都会使用这个目录，不会修改全局 NuGet 配置。要恢复默认缓存，移除该属性并重新还原。
 
 ## 窗体编辑与高 DPI
 

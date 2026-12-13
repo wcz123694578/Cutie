@@ -2,6 +2,8 @@
 
 # Cutie
 
+**简体中文** · [English](README.en.md) · [日本語](README.ja.md)
+
 **通过 Model Context Protocol (MCP) 在 VEGAS Pro 中查看素材、编辑时间线和执行批量操作。**
 
 ![Windows](https://img.shields.io/badge/平台-Windows-0078D4)
